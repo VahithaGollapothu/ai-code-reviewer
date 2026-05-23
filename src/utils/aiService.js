@@ -334,21 +334,16 @@ async function analyzeWithGroq(
 
     try {
 
-      const parsed =
-        JSON.parse(cleaned);
+      const parsed = JSON.parse(cleaned);
 
+      if (typeof parsed.score !== "number") {
+        parsed.score = 60;
+      }
+
+      return parsed;
       /**
        * SAFETY SCORE FIX
        */
-      parsed.score = Math.max(
-        0,
-        Math.min(
-          100,
-          parsed.score || 75
-        )
-      );
-
-      return parsed;
 
     } catch (jsonError) {
 
@@ -381,84 +376,102 @@ function getSystemPrompt(language) {
   return `
 You are an elite AI Code Reviewer.
 
-Analyze the provided ${language} source code deeply.
+Analyze the provided ${language} code realistically.
 
-IMPORTANT SCORING RULES:
+IMPORTANT:
 
-- 90-100 = Excellent production-grade clean code
-- 75-89 = Good code with small improvements needed
-- 50-74 = Average code with noticeable issues
-- 25-49 = Poor quality code
-- 0-24 = Very bad or broken code
+You MUST give HONEST scores.
 
-The score MUST depend on:
+SCORING GUIDE:
+
+90-100:
+- Production-ready
+- Excellent structure
+- No major issues
+- Optimized
+- Secure
+- Clean architecture
+
+75-89:
+- Good code
+- Minor improvements needed
+- Some small optimization or readability issues
+
+50-74:
+- Average code
+- Multiple warnings
+- Medium complexity
+- Repeated logic
+- Weak structure
+
+25-49:
+- Poor code quality
 - Bugs
-- Performance
-- Readability
-- Maintainability
-- Security
-- Complexity
-- Best practices
-- Code structure
+- Bad practices
+- Performance issues
+- Unsafe patterns
 
-If code is simple and correct, NEVER give extremely low scores.
+0-24:
+- Broken or extremely poor code
+- Severe bugs
+- Security risks
+- Infinite loops
+- Invalid syntax
+
+VERY IMPORTANT:
+
+- Do NOT always give high scores.
+- Small beginner programs should usually score between 55-80.
+- Only excellent professional code should score above 90.
+- Deduct score for:
+  - poor naming
+  - repeated code
+  - missing validation
+  - nested loops
+  - unused variables
+  - bad formatting
+  - high complexity
+  - security risks
+  - memory inefficiency
 
 Return ONLY valid JSON.
 
 Required JSON structure:
 
 {
-  "score": 85,
-
+  "score": 0,
   "metrics": {
-    "cyclomaticComplexity": 5,
-    "maintainabilityIndex": 82,
-    "cognitiveComplexity": 4,
-    "estimatedBugs": 1
+    "cyclomaticComplexity": 0,
+    "maintainabilityIndex": 0,
+    "cognitiveComplexity": 0,
+    "estimatedBugs": 0
   },
-
   "counts": {
     "critical": 0,
-    "warning": 1,
-    "info": 2,
-    "total": 3
+    "warning": 0,
+    "info": 0,
+    "total": 0
   },
-
   "suggestions": [
     {
       "line": 1,
       "category": "performance",
-      "severity": "info",
-      "title": "Example Issue",
-      "description": "Detailed explanation",
-      "originalCode": "old code",
-      "optimizedCode": "new code",
-      "fixDescription": "Optimization explanation"
+      "severity": "warning",
+      "title": "",
+      "description": "",
+      "originalCode": "",
+      "optimizedCode": "",
+      "fixDescription": ""
     }
   ],
-
   "explanation": {
-    "beginner": "Simple beginner explanation",
-
-    "technical": "Technical explanation",
-
-    "stepByStep": [
-      "Step 1",
-      "Step 2"
-    ],
-
-    "timeComplexity": "O(N)",
-
-    "spaceComplexity": "O(1)",
-
-    "useCases": "Real world usage",
-
-    "dependencies": [
-      {
-        "from": "main",
-        "to": "helper"
-      }
-    ]
+    "beginner": "",
+    "technical": "",
+    "stepByStep": [],
+    "timeComplexity": "",
+    "spaceComplexity": "",
+    "useCases": "",
+    "dependencies": []
   }
 }
 `;
