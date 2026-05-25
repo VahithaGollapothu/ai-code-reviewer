@@ -1,5 +1,5 @@
 import { analyzeCodeLocally } from './mockReviewEngine';
-import Groq from "groq-sdk";
+import { traceable } from "langsmith";
 
 /**
  * MAIN AI SERVICE ENTRYPOINT
@@ -262,111 +262,51 @@ async function analyzeWithGemini(
 /**
  * GROQ
  */
-async function analyzeWithGroq(
-  code,
-  language,
-  apiKey
-) {
-
+const analyzeWithGroq = traceable(async (code, language, apiKey) => {
   console.log("Using Groq AI");
 
-  const systemPrompt =
-    getSystemPrompt(language);
+  const systemPrompt = getSystemPrompt(language);
 
   const groqClient = new Groq({
-
     apiKey: apiKey,
-
     dangerouslyAllowBrowser: true,
   });
 
   try {
+    const completion = await groqClient.chat.completions.create({
+      model: "llama-3.1-8b-instant",
+      messages: [
+        {
+          role: "system",
+          content: systemPrompt + "\nReturn ONLY valid JSON."
+        },
+        {
+          role: "user",
+          content: `Analyze this ${language} code:\n\n${code}`
+        }
+      ],
+      temperature: 0.2,
+    });
 
-    const completion =
-      await groqClient.chat.completions.create({
-
-        model: "llama-3.1-8b-instant",
-
-        messages: [
-
-          {
-            role: "system",
-
-            content:
-              systemPrompt +
-              "\nReturn ONLY valid JSON."
-          },
-
-          {
-            role: "user",
-
-            content:
-              `Analyze this ${language} code:\n\n${code}`
-          }
-        ],
-
-        temperature: 0.2,
-      });
-
-    const content =
-      completion?.choices?.[0]?.message?.content;
-
+    const content = completion?.choices?.[0]?.message?.content;
     if (!content) {
-
-      throw new Error(
-        "Groq returned empty response"
-      );
+      throw new Error("Groq returned empty response");
     }
 
-    /**
-     * CLEAN RESPONSE
-     */
-    const cleaned =
-      content
-        .replace(/```json/g, "")
-        .replace(/```/g, "")
-        .trim();
+    const cleaned = content.replace(/```json/g, "").replace(/```/g, "").trim();
+    console.log("Groq Raw Response:", cleaned);
 
-    console.log(
-      "Groq Raw Response:",
-      cleaned
-    );
-
-    try {
-
-      const parsed = JSON.parse(cleaned);
-
-      if (typeof parsed.score !== "number") {
-        parsed.score = 60;
-      }
-
-      return parsed;
-      /**
-       * SAFETY SCORE FIX
-       */
-
-    } catch (jsonError) {
-
-      console.error(
-        "Invalid JSON from Groq:",
-        cleaned
-      );
-
-      throw new Error(
-        "Groq returned invalid JSON"
-      );
+    const parsed = JSON.parse(cleaned);
+    if (typeof parsed.score !== "number") {
+      parsed.score = 60;
     }
-
+    return parsed;
   } catch (error) {
-
-    console.error(
-      "Groq Internal Error:",
-      error
-    );
-
+    console.error("Groq Internal Error:", error);
     throw error;
   }
-}
+}, { name: "analyzeWithGroq" });
+
 
 /**
  * SYSTEM PROMPT
