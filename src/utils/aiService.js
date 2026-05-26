@@ -1,19 +1,15 @@
 import { analyzeCodeLocally } from './mockReviewEngine';
-import { traceable } from "langsmith";
+import Groq from 'groq-sdk';
 
 /**
  * MAIN AI SERVICE ENTRYPOINT
  */
 export async function analyzeCode(code, language) {
-
   console.log("Starting AI Analysis...");
 
   const openAiKey = import.meta.env.VITE_OPENAI_API_KEY;
-
   const geminiKey = import.meta.env.VITE_GEMINI_API_KEY;
-
   const groqKey = import.meta.env.VITE_GROQ_API_KEY;
-
   const activeProvider = import.meta.env.VITE_AI_PROVIDER || 'groq';
 
   console.log("Current Provider:", activeProvider);
@@ -22,27 +18,18 @@ export async function analyzeCode(code, language) {
    * OPENAI
    */
   if (activeProvider === 'openai' && openAiKey) {
-
     try {
-
       return await analyzeWithOpenAI(
         code,
         language,
         openAiKey
       );
-
     } catch (error) {
-
-      console.error(
-        "OpenAI Review Error:",
-        error
-      );
+      console.error("OpenAI Review Error:", error);
 
       return {
         ...analyzeCodeLocally(code, language),
-
-        error:
-          `OpenAI Error: ${error.message}. Loaded local review instead.`
+        error: `OpenAI Error: ${error.message}. Loaded local review instead.`
       };
     }
   }
@@ -51,27 +38,18 @@ export async function analyzeCode(code, language) {
    * GEMINI
    */
   if (activeProvider === 'gemini' && geminiKey) {
-
     try {
-
       return await analyzeWithGemini(
         code,
         language,
         geminiKey
       );
-
     } catch (error) {
-
-      console.error(
-        "Gemini Review Error:",
-        error
-      );
+      console.error("Gemini Review Error:", error);
 
       return {
         ...analyzeCodeLocally(code, language),
-
-        error:
-          `Gemini Error: ${error.message}. Loaded local review instead.`
+        error: `Gemini Error: ${error.message}. Loaded local review instead.`
       };
     }
   }
@@ -80,17 +58,11 @@ export async function analyzeCode(code, language) {
    * GROQ
    */
   if (activeProvider === 'groq') {
-
-    const activeKey =
-      groqKey || import.meta.env.VITE_GROQ_API_KEY;
+    const activeKey = groqKey;
 
     try {
-
       if (!activeKey) {
-
-        throw new Error(
-          "Groq API Key is missing."
-        );
+        throw new Error("Groq API Key is missing.");
       }
 
       return await analyzeWithGroq(
@@ -98,19 +70,12 @@ export async function analyzeCode(code, language) {
         language,
         activeKey
       );
-
     } catch (error) {
-
-      console.error(
-        "Groq Review Error:",
-        error
-      );
+      console.error("Groq Review Error:", error);
 
       return {
         ...analyzeCodeLocally(code, language),
-
-        error:
-          `Groq Error: ${error.message}. Loaded local review instead.`
+        error: `Groq Error: ${error.message}. Loaded local review instead.`
       };
     }
   }
@@ -128,89 +93,48 @@ export async function analyzeCode(code, language) {
 /**
  * OPENAI
  */
-async function analyzeWithOpenAI(
-  code,
-  language,
-  apiKey
-) {
-
-  const systemPrompt =
-    getSystemPrompt(language);
+const analyzeWithOpenAI = async (code, language, apiKey) => {
+  const systemPrompt = getSystemPrompt(language);
 
   const response = await fetch(
     'https://api.openai.com/v1/chat/completions',
     {
-
       method: 'POST',
-
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`
       },
-
       body: JSON.stringify({
-
         model: 'gpt-4o-mini',
-
-        response_format: {
-          type: "json_object"
-        },
-
+        response_format: { type: "json_object" },
         messages: [
-
-          {
-            role: 'system',
-            content: systemPrompt
-          },
-
-          {
-            role: 'user',
-            content:
-              `Analyze this ${language} code:\n\n${code}`
-          }
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: `Analyze this ${language} code:\n\n${code}` }
         ],
-
         temperature: 0.2
       })
     }
   );
 
   if (!response.ok) {
-
-    const errorData =
-      await response.json();
-
-    throw new Error(
-      errorData.error?.message ||
-      `HTTP ${response.status}`
-    );
+    const errorData = await response.json();
+    throw new Error(errorData.error?.message || `HTTP ${response.status}`);
   }
 
-  const data =
-    await response.json();
-
-  return JSON.parse(
-    data.choices[0].message.content
-  );
-}
+  const data = await response.json();
+  return JSON.parse(data.choices[0].message.content);
+};
 
 /**
  * GEMINI
  */
-async function analyzeWithGemini(
-  code,
-  language,
-  apiKey
-) {
-
-  const systemPrompt =
-    getSystemPrompt(language);
+async function analyzeWithGemini(code, language, apiKey) {
+  const systemPrompt = getSystemPrompt(language);
 
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
 
   const response = await fetch(url, {
-
     method: 'POST',
 
     headers: {
@@ -218,7 +142,6 @@ async function analyzeWithGemini(
     },
 
     body: JSON.stringify({
-
       contents: [{
         parts: [{
           text:
@@ -234,23 +157,17 @@ async function analyzeWithGemini(
   });
 
   if (!response.ok) {
-
-    const text =
-      await response.text();
-
+    const text = await response.text();
     throw new Error(text);
   }
 
-  const data =
-    await response.json();
+  const data = await response.json();
 
   const content =
     data?.candidates?.[0]?.content?.parts?.[0]?.text;
 
   if (!content) {
-    throw new Error(
-      "Gemini returned empty response"
-    );
+    throw new Error("Gemini returned empty response");
   }
 
   return JSON.parse(content);
@@ -259,10 +176,7 @@ async function analyzeWithGemini(
 /**
  * GROQ
  */
-/**
- * GROQ
- */
-const analyzeWithGroq = traceable(async (code, language, apiKey) => {
+const analyzeWithGroq = async (code, language, apiKey) => {
   console.log("Using Groq AI");
 
   const systemPrompt = getSystemPrompt(language);
@@ -289,30 +203,35 @@ const analyzeWithGroq = traceable(async (code, language, apiKey) => {
     });
 
     const content = completion?.choices?.[0]?.message?.content;
+
     if (!content) {
       throw new Error("Groq returned empty response");
     }
 
-    const cleaned = content.replace(/```json/g, "").replace(/```/g, "").trim();
+    const cleaned = content
+      .replace(/```json/g, "")
+      .replace(/```/g, "")
+      .trim();
+
     console.log("Groq Raw Response:", cleaned);
 
     const parsed = JSON.parse(cleaned);
+
     if (typeof parsed.score !== "number") {
       parsed.score = 60;
     }
+
     return parsed;
   } catch (error) {
     console.error("Groq Internal Error:", error);
     throw error;
   }
-}, { name: "analyzeWithGroq" });
-
+};
 
 /**
  * SYSTEM PROMPT
  */
 function getSystemPrompt(language) {
-
   return `
 You are an elite AI Code Reviewer.
 
@@ -358,25 +277,7 @@ SCORING GUIDE:
 - Infinite loops
 - Invalid syntax
 
-VERY IMPORTANT:
-
-- Do NOT always give high scores.
-- Small beginner programs should usually score between 55-80.
-- Only excellent professional code should score above 90.
-- Deduct score for:
-  - poor naming
-  - repeated code
-  - missing validation
-  - nested loops
-  - unused variables
-  - bad formatting
-  - high complexity
-  - security risks
-  - memory inefficiency
-
-Return ONLY valid JSON.
-
-Required JSON structure:
+Return ONLY valid JSON in this format:
 
 {
   "score": 0,
@@ -392,18 +293,7 @@ Required JSON structure:
     "info": 0,
     "total": 0
   },
-  "suggestions": [
-    {
-      "line": 1,
-      "category": "performance",
-      "severity": "warning",
-      "title": "",
-      "description": "",
-      "originalCode": "",
-      "optimizedCode": "",
-      "fixDescription": ""
-    }
-  ],
+  "suggestions": [],
   "explanation": {
     "beginner": "",
     "technical": "",
